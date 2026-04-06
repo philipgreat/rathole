@@ -116,6 +116,15 @@ fn generate_service_hashmap(
     ret
 }
 
+fn format_service_digest_map(services: &HashMap<ServiceDigest, ServerServiceConfig>) -> String {
+    let mut entries = services
+        .iter()
+        .map(|(digest, service)| format!("{}({})", service.name, hex::encode(digest)))
+        .collect::<Vec<_>>();
+    entries.sort();
+    entries.join(", ")
+}
+
 impl<T: 'static + Transport> Server<T> {
     // Create a server from `[server]`
     pub async fn from(config: ServerConfig) -> Result<Server<T>> {
@@ -298,12 +307,25 @@ async fn do_control_channel_handshake<T: 'static + Transport>(
     conn.flush().await?;
 
     // Lookup the service
-    let service_config = match services.read().await.get(&service_digest) {
+    let services_guard = services.read().await;
+    let service_config = match services_guard.get(&service_digest) {
         Some(v) => v,
         None => {
             conn.write_all(&bincode::serialize(&Ack::ServiceNotExist).unwrap())
                 .await?;
-            bail!("No such a service {}", hex::encode(service_digest));
+            let known_services = format_service_digest_map(&services_guard);
+            if known_services.is_empty() {
+                bail!(
+                    "No such a service {}. Server has no configured services",
+                    hex::encode(service_digest)
+                );
+            } else {
+                bail!(
+                    "No such a service {}. Configured services: {}",
+                    hex::encode(service_digest),
+                    known_services
+                );
+            }
         }
     }
     .to_owned();

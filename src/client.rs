@@ -504,7 +504,7 @@ impl ControlChannelHandle {
     ) -> ControlChannelHandle {
         let digest = protocol::digest(service.name.as_bytes());
 
-        info!("Starting {}", hex::encode(digest));
+        info!(service = %service.name, digest = %hex::encode(digest), "Starting control channel");
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
 
         let mut retry_backoff = run_control_chan_backoff(service.retry_interval.unwrap());
